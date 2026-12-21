@@ -1,4 +1,7 @@
 """Member 2 - collect raw stacks from a running CPython 3.15 process using Tachyon."""
+import math
+from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -16,4 +19,24 @@ def dump(pid, all_threads=True):
 
 def record(pid, output, duration, interval_us, all_threads=True):
     """Record samples to a Tachyon binary file and return the sample count."""
-    raise NotImplementedError("record() is the next step")
+    rate = max(1, round(1_000_000 / interval_us))  # microseconds -> samples per second
+    seconds = max(1, math.ceil(duration))          # Tachyon accepts whole seconds only
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+
+    command = [sys.executable, "-m", "profiling.sampling", "attach",
+               "--mode", "wall", "--binary", "-o", str(output),
+               "-r", str(rate), "-d", str(seconds)]
+    if all_threads:
+        command.append("--all-threads")
+    command.append(str(pid))
+
+    result = subprocess.run(command, capture_output=True, text=True)
+    print(result.stdout, end="")
+    print(result.stderr, end="", file=sys.stderr)
+    if result.returncode != 0:
+        raise RuntimeError(f"Tachyon could not record PID {pid} (exit code {result.returncode})")
+
+    match = re.search(r"Binary profile written to .* \(([\d,]+) samples?\)", result.stdout)
+    if match is None:
+        raise RuntimeError("Could not find the sample count in Tachyon's output")
+    return int(match.group(1).replace(",", ""))
