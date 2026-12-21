@@ -35,7 +35,16 @@ def main() -> int:
         help="folded stack counts or a binary capture for replay (default: folded)",
     )
     attach.add_argument("--output", type=Path, required=True, metavar="FILE", help="capture path")
+    attach.add_argument(
+        "--async-aware", action="store_true", help="reconstruct coroutine await chains"
+    )
+    attach.add_argument(
+        "--async-mode", choices=("running", "all"), default="running",
+        help="include running tasks or all tasks in async-aware captures",
+    )
     args = parser.parse_args()
+    if args.async_mode != "running" and not args.async_aware:
+        parser.error("--async-mode all requires --async-aware")
 
     output = args.output.absolute()
     format_flag = {"folded": "--collapsed", "binary": "--binary"}[args.format]
@@ -51,6 +60,7 @@ def main() -> int:
                     "--all-threads",
                     "--duration", str(args.duration),
                     "--sampling-rate", str(args.rate),
+                    *(["--async-aware", "--async-mode", args.async_mode] if args.async_aware else []),
                     format_flag,
                     "--output", str(capture),
                 ],
