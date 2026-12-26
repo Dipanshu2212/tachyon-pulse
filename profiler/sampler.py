@@ -40,3 +40,31 @@ def record(pid, output, duration, interval_us, all_threads=True):
     if match is None:
         raise RuntimeError("Could not find the sample count in Tachyon's output")
     return int(match.group(1).replace(",", ""))
+
+
+def record_async(pid, output, duration, interval_us, include_waiting=False, flamegraph=False):
+    """Record asyncio tasks (await chains) instead of raw thread stacks.
+
+    Tachyon cannot combine --async-aware with --binary or --all-threads, so this writes
+    collapsed text (or an HTML flamegraph) directly and returns the sample count.
+    include_waiting=True also shows tasks that are suspended on an await.
+    """
+    rate = max(1, round(1_000_000 / interval_us))
+    seconds = max(1, math.ceil(duration))
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+
+    command = [sys.executable, "-m", "profiling.sampling", "attach", "--async-aware",
+               "--async-mode", "all" if include_waiting else "running",
+               "--flamegraph" if flamegraph else "--collapsed",
+               "-o", str(output), "-r", str(rate), "-d", str(seconds), str(pid)]
+
+    result = subprocess.run(command, capture_output=True, text=True)
+    print(result.stdout, end="")
+    print(result.stderr, end="", file=sys.stderr)
+    if result.returncode != 0:
+        raise RuntimeError(f"Tachyon could not record async tasks of PID {pid} (exit code {result.returncode})")
+
+    match = re.search(r"Captured ([\d,]+) samples?", result.stdout)
+    if match is None:
+        raise RuntimeError("Could not find the sample count in Tachyon's output")
+    return int(match.group(1).replace(",", ""))
