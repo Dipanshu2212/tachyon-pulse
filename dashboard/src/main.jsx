@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import FlameGraph from "./FlameGraph";
 import { parseFolded } from "./folded";
