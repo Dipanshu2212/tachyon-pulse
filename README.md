@@ -117,3 +117,30 @@ The suite starts a real local Uvicorn server, exercises all four faults, validat
 - **Missing samples** — confirm the PID with `/health`, start the workload and increase the recording duration.
 
 Reference — [CPython 3.15 statistical profiler documentation](https://docs.python.org/3.15/library/profiling.sampling.html).
+
+## Week 2: Static dashboard
+
+From the repository root, run `npm ci --prefix dashboard` and
+`npm run dev --prefix dashboard`. Open the Vite URL and select a collapsed
+stack file with **Open folded profile**. Search and select frames to inspect
+their sample counts. The initial profile is illustrative.
+
+## Week 3: Compare CPU profiles
+
+Capture two runs of the same workload using the same Python build, sampling
+rate and duration. Use `--mode cpu` for both captures. Replace the PID
+variables with the running simulator PID for each run.
+
+```bash
+python tachyonpulse.py attach "$BEFORE_PID" --mode cpu -d 10 -r 100 -o captures/before.bin
+python tachyonpulse.py attach "$AFTER_PID" --mode cpu -d 10 -r 100 -o captures/after.bin
+python -m profiling.sampling replay --collapsed -o captures/before.txt captures/before.bin
+python -m profiling.sampling replay --collapsed -o captures/after.txt captures/after.bin
+python tachyonpulse.py compare captures/before.txt captures/after.txt --limit 20
+```
+
+The comparison ranks exclusive leaf-frame sample shares by absolute change in
+percentage points. A positive value means a frame accounts for a larger share
+of the second profile. This is a relative measure and does not establish an
+absolute CPU-time regression. Folded files do not identify their sampling
+mode, so supply CPU profiles from comparable runs.
