@@ -224,3 +224,9 @@ __marimo__/
 
 # TachyonPulse recordings
 captures/
+
+# Local dashboard and profiling output
+dashboard/node_modules/
+dashboard/dist/
+artifacts/
+.idea/
