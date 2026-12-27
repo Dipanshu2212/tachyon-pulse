@@ -5,16 +5,15 @@ import time
 from typing import Literal, get_args
 
 from .async_workloads import cpu_task, mixed_async_workload
+from .memory_workloads import MemoryWorkload
 
 Mode = Literal["idle", "cpu", "leak", "block", "json", "mixed"]
-MIB = 1024 * 1024
-MAX_RETAINED_MIB = 96
 
 
 class WorkloadManager:
     def __init__(self):
         self.mode: Mode = "idle"
-        self._retained = []
+        self._memory = MemoryWorkload()
 
     def set_mode(self, mode: Mode) -> None:
         if mode not in get_args(Mode):
@@ -29,9 +28,7 @@ class WorkloadManager:
         if mode == "cpu":
             return {"workload": "cpu", "result": await cpu_task()}
         if mode == "leak":
-            if len(self._retained) < MAX_RETAINED_MIB:
-                self._retained.append(bytearray(MIB))
-            return {"workload": "leak", "retained_mib": len(self._retained)}
+            return {"workload": "leak", "retained_mib": self._memory.allocate()}
         if mode == "block":
             time.sleep(0.05)
             return {"workload": "block", "delay_ms": 50}
