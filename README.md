@@ -155,3 +155,23 @@ uv run tachyon-pulse attach "$PULSE_PID" --async-aware --async-mode all --durati
 ```
 
 The default async mode is `running`. Async-aware captures and CPU-mode sampling are separate options in CPython. Folded files aggregate counts and do not retain a timeline or separate thread IDs. Use the profiler's structured output when validating thread and task attribution.
+
+## Week 3: Compare CPU profiles
+
+Capture two runs of the same workload using the same Python build, sampling
+rate and duration. Use `--mode cpu` for both captures. Replace the PID
+variables with the running simulator PID for each run.
+
+```bash
+python tachyonpulse.py attach "$BEFORE_PID" --mode cpu -d 10 -r 100 -o captures/before.bin
+python tachyonpulse.py attach "$AFTER_PID" --mode cpu -d 10 -r 100 -o captures/after.bin
+python -m profiling.sampling replay --collapsed -o captures/before.txt captures/before.bin
+python -m profiling.sampling replay --collapsed -o captures/after.txt captures/after.bin
+python tachyonpulse.py compare captures/before.txt captures/after.txt --limit 20
+```
+
+The comparison ranks exclusive leaf-frame sample shares by absolute change in
+percentage points. A positive value means a frame accounts for a larger share
+of the second profile. This is a relative measure and does not establish an
+absolute CPU-time regression. Folded files do not identify their sampling
+mode, so supply CPU profiles from comparable runs.

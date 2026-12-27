@@ -6,6 +6,7 @@ import sys
 
 from .process_manager import check_target
 from .sampler import dump, record
+from .differential import compare, read_cpu_counts
 
 
 def positive_int(text: str) -> int:
@@ -37,6 +38,11 @@ def arguments(argv=None):
                         help="requested samples per second (default 100)")
     timing.add_argument("--interval-ms", type=positive_float, help="milliseconds between samples")
     attach.add_argument("-o", "--output", required=True, type=Path, help="output binary path")
+    attach.add_argument("--mode", choices=("wall", "cpu"), default="wall", help="sampling mode")
+    differential = commands.add_parser("compare", help="compare two folded CPU profiles")
+    differential.add_argument("before", type=Path)
+    differential.add_argument("after", type=Path)
+    differential.add_argument("--limit", type=positive_int, default=20)
     args = parser.parse_args(argv)
     if args.command == "attach":
         if args.interval_ms is None:
@@ -52,13 +58,24 @@ def arguments(argv=None):
 
 def main(argv=None) -> int:
     args = arguments(argv)
+    if args.command == "compare":
+        try:
+            changes = compare(read_cpu_counts(args.before), read_cpu_counts(args.after))
+        except (OSError, ValueError) as exc:
+            print(f"Could not compare profiles: {exc}", file=sys.stderr)
+            return 1
+        print(" Before %   After %   Change pp  Frame")
+        for change in changes[:args.limit]:
+            print(f"{change.before:9.2f} {change.after:9.2f} {change.delta:+11.2f}  {change.frame}")
+        return 0
     try:
         target = check_target(args.pid)
         if args.command == "dump":
             dump(target.pid, all_threads=not args.main_thread)
         else:
             count = record(target.pid, args.output, duration=args.duration,
-                           interval_us=args.interval_us, all_threads=not args.main_thread)
+                           interval_us=args.interval_us, all_threads=not args.main_thread,
+                           mode=args.mode)
             if not target.is_running():
                 print("Target exited during recording. Keeping captured samples.", file=sys.stderr)
             print(f"Saved {count} samples to {args.output}", file=sys.stderr)

@@ -17,14 +17,16 @@ def dump(pid, all_threads=True):
         raise RuntimeError(f"Tachyon could not dump PID {pid} (exit code {result.returncode})")
 
 
-def record(pid, output, duration, interval_us, all_threads=True):
+def record(pid, output, duration, interval_us, all_threads=True, mode="wall"):
     """Record samples to a Tachyon binary file and return the sample count."""
+    if mode not in ("wall", "cpu"):
+        raise ValueError("Sampling mode must be wall or cpu")
     rate = max(1, round(1_000_000 / interval_us))  # microseconds -> samples per second
     seconds = max(1, math.ceil(duration))          # Tachyon accepts whole seconds only
     Path(output).parent.mkdir(parents=True, exist_ok=True)
 
     command = [sys.executable, "-m", "profiling.sampling", "attach",
-               "--mode", "wall", "--binary", "-o", str(output),
+               "--mode", mode, "--binary", "-o", str(output),
                "-r", str(rate), "-d", str(seconds)]
     if all_threads:
         command.append("--all-threads")
