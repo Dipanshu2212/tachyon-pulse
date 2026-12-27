@@ -31,5 +31,45 @@ export function parseFolded(text) {
     }
   }
   if (!root.value) throw new Error("The profile contains no samples.");
+  sortBySamples(root);
   return root;
+}
+
+function sortBySamples(node) {
+  node.children.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+  for (const child of node.children) {
+    sortBySamples(child);
+  }
+}
+
+export function selfSamples(node) {
+  const childSum = node.children.reduce((sum, child) => sum + child.value, 0);
+  return Math.max(0, node.value - childSum);
+}
+
+// Count matching frames and total matched samples without double-counting nested matches.
+export function summarizeSearch(root, query) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return null;
+
+  let frames = 0;
+  let samples = 0;
+
+  function visit(node, ancestorMatched) {
+    const isMatch = node.name.toLowerCase().includes(needle);
+    if (isMatch) {
+      frames += 1;
+      if (!ancestorMatched) samples += node.value;
+    }
+    const covered = ancestorMatched || isMatch;
+    for (const child of node.children) {
+      visit(child, covered);
+    }
+  }
+
+  for (const child of root.children) {
+    visit(child, false);
+  }
+
+  return { frames, samples };
 }
