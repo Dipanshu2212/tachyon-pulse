@@ -117,3 +117,40 @@ The suite starts a real local Uvicorn server, exercises all four faults, validat
 - **Missing samples** — confirm the PID with `/health`, start the workload and increase the recording duration.
 
 Reference — [CPython 3.15 statistical profiler documentation](https://docs.python.org/3.15/library/profiling.sampling.html).
+ 
+
+## Member 2: stack collection, storage and replay
+
+Files: `profiler/sampler.py`, `profiler/storage.py`, `profiler/replay.py`, `tests/`.
+
+macOS needs `sudo` to attach to another process, and `--mode wall` is needed to see blocking calls such as `time.sleep()`. More notes are in `docs/macos-notes.md`.
+
+### Record a running process
+
+```bash
+sudo .venv/bin/python tachyonpulse.py dump PID
+sudo .venv/bin/python tachyonpulse.py attach PID -o captures/run.bin
+```
+
+`dump` prints the current stack of every thread. `attach` records samples and prints the number of samples actually saved (this can be a little lower than the number Tachyon says it captured, because failed samples are dropped).
+
+### Turn a recording into something readable
+
+```bash
+.venv/bin/python -c "from profiler.replay import to_flamegraph; to_flamegraph('captures/run.bin', 'captures/run.html')"
+.venv/bin/python -c "from profiler.replay import to_collapsed; to_collapsed('captures/run.bin', 'captures/run.txt')"
+```
+
+Open the `.html` file in a browser to see the flamegraph.
+
+### Async-aware recording
+
+`record_async()` in `profiler/sampler.py` uses Tachyon's `--async-aware` mode to show asyncio tasks. Tachyon does not allow this mode together with `--binary` or `--all-threads`, so the result is written directly as collapsed text or HTML. A route blocked by `time.sleep()` does not show up in this view, so use the normal wall-clock recording to find blockers.
+
+### Run the tests
+
+```bash
+.venv/bin/python -m unittest discover -v
+```
+
+The 18 tests mock Tachyon, so they do not need `sudo`.
