@@ -38,3 +38,22 @@ This architecture baseline follows the Project 2 brief on pages 3–4 of `PROJEC
 - Comparable CPU snapshots localize a known regression. The dashboard shows live updates and lets the operator inspect or export the captured profiles. A simulated timeout produces one saved dump for the incident.
 
 GitHub setup and external integrations follow the local architecture phase.
+
+## Week 2 dashboard
+
+From the repository root, install the dashboard dependencies and start Vite.
+
+```bash
+npm ci --prefix dashboard
+npm run dev --prefix dashboard
+```
+
+Open the URL printed by Vite. The explorer starts with an illustrative profile. Use **Open folded profile** to load a capture, search for a frame, and select frames to zoom. **Reset zoom** returns to the full graph.
+
+To request coroutine-aware samples from the running simulator, use the existing PID and choose whether to include waiting tasks.
+
+```bash
+uv run tachyon-pulse attach "$PULSE_PID" --async-aware --async-mode all --duration 10 --output artifacts/async.folded
+```
+
+The default async mode is `running`. Async-aware captures and CPU-mode sampling are separate options in CPython. Folded files aggregate counts and do not retain a timeline or separate thread IDs. Use the profiler's structured output when validating thread and task attribution.
