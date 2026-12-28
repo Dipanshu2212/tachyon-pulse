@@ -1,0 +1,20 @@
+[project]
+name = "tachyon-pulse"
+version = "0.1.0"
+description = "External Python thread profiling with CPython Tachyon"
+readme = "README.md"
+requires-python = ">=3.15,<3.16"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+]
+
+[project.scripts]
+tachyon-pulse = "tachyon_pulse.cli:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

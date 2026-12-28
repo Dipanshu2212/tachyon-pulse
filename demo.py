@@ -7,6 +7,7 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+from threading import Event, Thread
 import time
 from urllib.request import Request, urlopen
 from profiler.cli import main as profile
@@ -15,10 +16,36 @@ import psutil
 ROOT = Path(__file__).resolve().parent
 
 
-def request(port: int, path: str, method: str = "GET") -> dict:
+def request(port: int, path: str, method: str = "GET", data=None) -> dict:
     url = f"http://127.0.0.1:{port}/{path}"
-    with urlopen(Request(url, method=method), timeout=5) as response:
+    body = json.dumps(data).encode() if data is not None else None
+    headers = {"Content-Type": "application/json"} if body is not None else {}
+    with urlopen(Request(url, data=body, headers=headers, method=method), timeout=5) as response:
         return json.load(response)
+
+
+@contextmanager
+def mixed_workload(port: int):
+    request(port, "mode", "POST", {"mode": "mixed"})
+    stop = Event()
+    results = {"completed": 0, "error": None}
+
+    def run_requests():
+        try:
+            while not stop.is_set():
+                request(port, "work")
+                results["completed"] += 1
+        except OSError as exc:
+            results["error"] = str(exc)
+
+    worker = Thread(target=run_requests)
+    worker.start()
+    try:
+        yield results
+    finally:
+        stop.set()
+        worker.join()
+        request(port, "mode", "POST", {"mode": "idle"})
 
 
 @contextmanager
@@ -71,19 +98,19 @@ def main() -> int:
     args = parser.parse_args()
     with local_target() as (pid, port):
         print(f"Started local target PID {pid}", flush=True)
-        request(port, "start?mode=mixed", "POST")
-        if args.simulator_only:
-            time.sleep(7)
-        else:
-            if profile(["dump", str(pid)]):
-                return 1
-            folder = ROOT / "captures" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-            trace = folder / "trace.bin"
-            if profile(["attach", str(pid), "-d", "8", "-r", "100", "-o", str(trace)]):
-                return 1
-        metrics = request(port, "stop", "POST")
+        with mixed_workload(port) as metrics:
+            if args.simulator_only:
+                time.sleep(7)
+            else:
+                if profile(["dump", str(pid)]):
+                    return 1
+                folder = ROOT / "captures" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                trace = folder / "trace.bin"
+                if profile(["attach", str(pid), "-d", "8", "-r", "100", "-o", str(trace)]):
+                    return 1
         print(json.dumps(metrics, indent=2))
-        request(port, "reset", "POST")
+        if metrics["error"]:
+            return 1
     if not args.simulator_only:
         export(trace, "--collapsed", folder / "stacks.txt")
         export(trace, "--flamegraph", folder / "flamegraph.html")
