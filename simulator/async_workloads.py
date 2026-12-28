@@ -1,8 +1,9 @@
 import asyncio
-import hashlib
 import random
 import time
 from typing import Any
+
+from .cpu_workloads import hash_workload
 
 
 def _completed(workload: str, start: float, **fields: Any) -> dict[str, Any]:
@@ -37,10 +38,7 @@ async def cpu_task(iterations: int = 10_000) -> str:
     This deliberately never awaits, so it BLOCKS the event loop while it runs,
     giving the profiler something to detect. Raise iterations for a longer block.
     """
-    data = "tachyon-pulse"
-    for _ in range(iterations):
-        data = hashlib.sha256(data.encode()).hexdigest()
-    return data[:20]
+    return hash_workload(iterations)
 
 
 async def concurrent_workload() -> dict[str, Any]:
