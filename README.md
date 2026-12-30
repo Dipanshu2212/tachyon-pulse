@@ -97,6 +97,44 @@ for the folded-profile tests.
 - **Missing samples** — confirm the PID with `/health`, start the workload and increase the recording duration.
 
 Reference — [CPython 3.15 statistical profiler documentation](https://docs.python.org/3.15/library/profiling.sampling.html).
+ 
+
+## Member 2: stack collection, storage and replay
+
+Files: `profiler/sampler.py`, `profiler/storage.py`, `profiler/replay.py`, `tests/`.
+
+macOS needs `sudo` to attach to another process, and `--mode wall` is needed to see blocking calls such as `time.sleep()`. More notes are in `docs/macos-notes.md`.
+
+### Record a running process
+
+```bash
+sudo .venv/bin/python tachyonpulse.py dump PID
+sudo .venv/bin/python tachyonpulse.py attach PID -o captures/run.bin
+```
+
+`dump` prints the current stack of every thread. `attach` records samples and prints the number of samples actually saved (this can be a little lower than the number Tachyon says it captured, because failed samples are dropped).
+
+### Turn a recording into something readable
+
+```bash
+.venv/bin/python -c "from profiler.replay import to_flamegraph; to_flamegraph('captures/run.bin', 'captures/run.html')"
+.venv/bin/python -c "from profiler.replay import to_collapsed; to_collapsed('captures/run.bin', 'captures/run.txt')"
+```
+
+Open the `.html` file in a browser to see the flamegraph.
+
+### Async-aware recording
+
+`record_async()` in `profiler/sampler.py` uses Tachyon's `--async-aware` mode to show asyncio tasks. Tachyon does not allow this mode together with `--binary` or `--all-threads`, so the result is written directly as collapsed text or HTML. A route blocked by `time.sleep()` does not show up in this view, so use the normal wall-clock recording to find blockers.
+
+### Run the tests
+
+```bash
+.venv/bin/python -m unittest discover -v
+```
+
+The 18 tests mock Tachyon, so they do not need `sudo`.
+
 
 ## Architecture and design
 
@@ -134,4 +172,32 @@ comparison and verification.
 ```bash
 npm ci --prefix dashboard
 npm run dev --prefix dashboard
+```
+
+## Overhead audit
+
+Goal: the profiler should not slow the target down by more than 2%.
+
+Method (`scripts/overhead.py`): 8 keep-alive clients send requests to `/health` of
+`target_app.py`. Each round measures requests per second for 10 seconds without
+the profiler, then 10 seconds while `record()` is attached to the server PID at
+100 Hz in wall-clock mode. 3 rounds, median compared. Tested on a MacBook Air
+(macOS, Python 3.15).
+
+| | Round 1 | Round 2 | Round 3 | Median |
+|---|---|---|---|---|
+| Without profiler (req/s) | 6769 | 6789 | 6536 | 6769 |
+| With profiler (req/s) | 6465 | 6743 | 6791 | 6743 |
+
+Result: 0.38% lower throughput with the profiler attached, which is below the 2% limit (PASS).
+
+Limits of this measurement:
+- Round-to-round variation (about 4%) is larger than the measured difference, so the real overhead is "well under 2%", not exactly 0.38%.
+- Under this load Tachyon reported an error rate of 66-71%, so only about 290-335 of the 1000 attempted samples were saved per run. The sampling attempts still ran at 100 Hz, which is what the overhead measures.
+- Only the `/health` route was tested, not the CPU or blocking workloads.
+
+Run it yourself:
+
+```bash
+sudo .venv/bin/python scripts/overhead.py --pid $(lsof -ti:8000 | head -1) --url http://127.0.0.1:8000/health --rounds 3 --seconds 10
 ```
