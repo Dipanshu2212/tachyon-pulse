@@ -180,5 +180,17 @@ class CaptureTests(unittest.TestCase):
             collapsed.assert_not_called()
 
 
+class CaptureListingTests(unittest.TestCase):
+    def test_new_capture_shows_up_in_list_captures(self):
+        from profiler import capture as capture_module
+        with tempfile.TemporaryDirectory() as base, \
+                mock.patch.object(capture_module.sampler, "record", return_value=5), \
+                mock.patch.object(capture_module.replay, "to_collapsed", return_value=5), \
+                mock.patch.object(capture_module.replay, "to_flamegraph", return_value=5):
+            self.assertEqual(storage.list_captures(base), [])
+            result = capture_module.capture(1, base=base)
+            self.assertEqual([Path(p) for p in storage.list_captures(base)], [result.folder])
+
+
 if __name__ == "__main__":
     unittest.main()

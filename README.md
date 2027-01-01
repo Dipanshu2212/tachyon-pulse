@@ -123,6 +123,20 @@ sudo .venv/bin/python tachyonpulse.py attach PID -o captures/run.bin
 
 Open the `.html` file in a browser to see the flamegraph.
 
+### Record and export in one step
+
+`capture()` in `profiler/capture.py` joins recording, storage and replay:
+
+```bash
+sudo .venv/bin/python -c "from profiler.capture import capture; print(capture(PID, duration=10))"
+```
+
+It creates `captures/<date-time>/` and writes `trace.bin`, `stacks.txt` and
+`flamegraph.html` there, then returns the paths and the number of samples that
+were actually saved. If the recording fails (for example no `sudo`), nothing is
+exported. Tested on a live `target_app.py`: 5 s, 486 samples, all three files created.
+`storage.list_captures()` lists the folders made so far.
+
 ### Async-aware recording
 
 `record_async()` in `profiler/sampler.py` uses Tachyon's `--async-aware` mode to show asyncio tasks. Tachyon does not allow this mode together with `--binary` or `--all-threads`, so the result is written directly as collapsed text or HTML. A route blocked by `time.sleep()` does not show up in this view, so use the normal wall-clock recording to find blockers.
