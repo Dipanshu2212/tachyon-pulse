@@ -147,5 +147,50 @@ class ReplayTests(unittest.TestCase):
                     replay.to_collapsed(binary, Path(folder) / "s.txt")
 
 
+
+
+class CaptureTests(unittest.TestCase):
+    def test_records_then_exports_into_one_folder(self):
+        from profiler import capture as capture_module
+        with tempfile.TemporaryDirectory() as base, \
+                mock.patch.object(capture_module.sampler, "record", return_value=971) as rec, \
+                mock.patch.object(capture_module.replay, "to_collapsed", return_value=971) as collapsed, \
+                mock.patch.object(capture_module.replay, "to_flamegraph", return_value=971) as flame:
+            result = capture_module.capture(4321, duration=5, interval_us=20_000, base=base)
+
+            self.assertEqual(result.samples, 971)
+            self.assertEqual(result.trace.name, "trace.bin")
+            self.assertEqual(result.stacks.name, "stacks.txt")
+            self.assertEqual(result.flamegraph.name, "flamegraph.html")
+            self.assertTrue(result.folder.is_dir())
+            # all three files live in the same new folder
+            self.assertEqual({result.trace.parent, result.stacks.parent, result.flamegraph.parent},
+                             {result.folder})
+            rec.assert_called_once_with(4321, result.trace, duration=5, interval_us=20_000, mode="wall")
+            collapsed.assert_called_once_with(result.trace, result.stacks)
+            flame.assert_called_once_with(result.trace, result.flamegraph)
+
+    def test_recording_failure_skips_export(self):
+        from profiler import capture as capture_module
+        with tempfile.TemporaryDirectory() as base, \
+                mock.patch.object(capture_module.sampler, "record", side_effect=RuntimeError("no sudo")), \
+                mock.patch.object(capture_module.replay, "to_collapsed") as collapsed:
+            with self.assertRaises(RuntimeError):
+                capture_module.capture(1, base=base)
+            collapsed.assert_not_called()
+
+
+class CaptureListingTests(unittest.TestCase):
+    def test_new_capture_shows_up_in_list_captures(self):
+        from profiler import capture as capture_module
+        with tempfile.TemporaryDirectory() as base, \
+                mock.patch.object(capture_module.sampler, "record", return_value=5), \
+                mock.patch.object(capture_module.replay, "to_collapsed", return_value=5), \
+                mock.patch.object(capture_module.replay, "to_flamegraph", return_value=5):
+            self.assertEqual(storage.list_captures(base), [])
+            result = capture_module.capture(1, base=base)
+            self.assertEqual([Path(p) for p in storage.list_captures(base)], [result.folder])
+
+
 if __name__ == "__main__":
     unittest.main()
