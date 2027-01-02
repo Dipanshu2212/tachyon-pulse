@@ -47,6 +47,20 @@ class RecordTests(unittest.TestCase):
         count, _ = self.run_record()
         self.assertEqual(count, 971)
 
+    def test_cpu_mode_is_passed_to_tachyon(self):
+        _, command = self.run_record(mode="cpu")
+        self.assertEqual(command[command.index("--mode") + 1], "cpu")
+
+    def test_unknown_mode_is_rejected_before_running_tachyon(self):
+        with mock.patch.object(sampler.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                sampler.record(42, "x.bin", duration=1, interval_us=10_000, mode="turbo")
+        run.assert_not_called()
+
+    def test_main_thread_only_omits_all_threads_flag(self):
+        _, command = self.run_record(all_threads=False)
+        self.assertNotIn("--all-threads", command)
+
     def test_interval_is_converted_to_rate(self):
         _, command = self.run_record(interval_us=10_000)
         self.assertEqual(command[command.index("-r") + 1], "100")
